@@ -3,7 +3,8 @@ ToolShed v2.4
 
 ## A Color Computer Cross-Development Toolset
 
-![ToolShed](cover.jpg)
+![ToolShed](https://github.com/user-attachments/assets/f3331316-a0e4-4a41-abe3-aa31f0faaca8)
+
 
 <https://github.com/nitros9project/toolshed>
 
