@@ -1,9 +1,9 @@
-ToolShed v2.5
+ToolShed v2.6.0
 -------------
 
 ## A Color Computer Cross-Development Toolset
 
-![ToolShed](https://github.com/user-attachments/assets/f3331316-a0e4-4a41-abe3-aa31f0faaca8)
+![ToolShed](cover.jpg)
 
 <https://github.com/nitros9project/toolshed>
 
@@ -36,9 +36,11 @@ ToolShed v2.5
   * [MODBUST](#modbust) - Bust a single merged file of OS-9 modules into separate files
   * [PADROM](#padrom) - Pad a file to a specific length
   * [RENAME](#rename_os9) - Give a file a new filename
+  * [REVEAL](#reveal_os9) - Explain what lives at a given LSN of a disk image
 * [decb](#decb) - Manipulate RSDOS formatted disk images
   * [Options](#decb_exec_option) - The DECB executive's option
   * [ATTR](#attr_decb) - Display or modify file attributes
+  * [BINBUST](#binbust) - Remove ambles from DECB binaries
   * [COPY](#copy_decb) - Copy one or more files to a target directory
   * [DIR](#dir_decb) - Display the directory of a Disk BASIC image
   * [DSAVE](#dsave_decb) - Copy the contents of a directory or device
@@ -55,6 +57,7 @@ ToolShed v2.5
   * [DIR](#dir_cecb) - Display the directory of a Cassette BASIC image
   * [FSTAT](#fstat_cecb) - Display the file descriptor for a file
   * [DUMP](#dump_cecb) - Display the contents of a binary file
+  * [DUMPBLOCK](#dumpblock_cecb) - Scan and print a hex dump of CoCo Cassette blocks
   * [LIST](#list_cecb) - Display the contents of a file
   * [COPY](#copy_cecb) - Copy one or more files to a casette container
   * [LEADER](#leader_cecb) - Analyse leader in a WAV file
@@ -304,12 +307,13 @@ Comparing two files of different size and content:
 This command will work on Disk BASIC and RBF disk image files as well as host files.
 
 #### Options
-<table>
-<tr><td>-b=size</td><td>size of copy buffer in bytes or K-bytes</td></tr>
-<tr><td>-l</td><td>perform end of line translation</td></tr>
-<tr><td>-o=id</td><td>set file's owner as id</td></tr>
-<tr><td>-r</td><td>rewrite if file exists</td></tr>
-</table>
+| Option        | Description |
+|---------------|-------------|
+| `-b=size`     | Set copy buffer size in bytes or kilobytes (e.g. `512`, `4K`) |
+| `-l`          | Enable end-of-line translation (use for text files only) |
+| `-o=id`       | Set file owner ID in the destination file descriptor |
+| `-r`          | Overwrite the destination file if it already exists |
+| `-a=erpepr`   | Set OS-9 file attributes using ERPEPR permission mask |
 
 #### Description
 
@@ -317,13 +321,15 @@ The copy command will create an exact copy of a file on either an RBF disk image
 
 The -l option performs end of line translation when copying between the host file system and the RBF disk image. You should only use the -l option on text files, not binary files. When copying files to a disk image, the user id of the user on the host system is set in the file's ID sector. If you want to override this, you can use the -o option, specifying the ID of the file's owner as it resides on the RBF disk image.
 
+The `-a=erpepr` option allows explicit control of OS-9 file attribute bits (ERPEPR), which define the file’s access permissions as stored in the file descriptor sector.
+
 #### Examples
 
 Copying a file from an RBF disk image to the host:
 
     os9 copy os9l2.dsk,cmds/procs procs
     Copying a file from the host to an RBF disk image:
-    os9 copy binary_file os9l2.dsk,binfile
+    os9 copy -a=epe binary_file os9l2.dsk,binfile
     Copying a text file from the host to an RBF disk image:
     os9 copy -l text_file os9l2.dsk,txtfile
 
@@ -648,6 +654,26 @@ This command will work on RBF disk images only.
 
 The gen command gives a disk image the ability to become a bootable disk for a CoCo, Dragon or MM/1.
 
+#### Examples
+
+* **Local files example:**
+  ```bash
+  os9 gen -b=OS9Boot -t=customtrack.bin new.dsk
+  ```
+  Copies the standalone boot file (`OS9Boot`) and kernel track file (`customtrack.bin`) from your host system and writes them directly into `new.dsk`.
+
+* **Files inside an image example:**
+  ```bash
+  os9 gen -b=disk.dsk,folder/MyBootFile -t=disk.dsk,folder/ts.bin new.dsk
+  ```
+  Extracts the boot file and kernel track file located *inside* an existing disk image (`disk.dsk`), then writes them into `new.dsk`.
+
+* **Default paths example:**
+  ```bash
+  os9 gen -b=disk.dsk, -t=disk.dsk, new.dsk
+  ```
+  Uses the standard default boot and track file locations inside `disk.dsk` to prepare `new.dsk` for booting.
+  
 ---
 
 <h3 id="id">ID - Display sector 0 of an image</h3>
@@ -803,6 +829,35 @@ The rename command renames a file with a new filename.
 
 ---
 
+<h3 id="reveal_os9">REVEAL - Explain what lives at a given LSN of a disk image</h3>
+
+#### Syntax and Scope
+
+    reveal {[<opts>]} <disk> <lsn>[:<offset>]
+    reveal -b <disk> <byte-offset>
+
+This command is intended for RBF disk image files only.
+
+#### Description
+
+Reveal takes an LSN (and, optionally, a byte offset within that sector) or an absolute byte offset into the image, and explains, in plain English, exactly what lives at that location: a field of LSN0, a bitmap byte and the cluster/LSN range it tracks, a file descriptor and which field of it, a segment entry, a directory entry (and which byte of its name or LSN pointer), or a byte inside a file's data. If the LSN doesn't map to anything reveal recognizes, it reports whether the bitmap marks it allocated or free, and whether it falls within the boot track.
+
+Options:
+
+    -b    Treat <offset> as an absolute byte offset from the start
+          of the disk image, rather than an LSN[:offset] pair.
+    -d    Dragon disk (used to find the location of a boot track)
+
+#### Example
+
+    os9 reveal 68SDC.VHD -b 88179138
+
+    Examining LSN 344,449, byte 194 of '68SDC.VHD'...
+
+    This is byte 164,290 of file "/SOURCECODE/ASM/NITROS9/CMDS/grfdrv_older_source.lzh" (the 164,291st byte overall), found in the 2nd segment/extent of this file, which begins at LSN 344,064.
+
+---
+
 <h2 id="decb">decb</h2>
 
 The following pages document the commands built into the decb tool. Its interface is similar to that of the os9 tool discussed in previous pages.
@@ -852,6 +907,30 @@ Every file in the Disk BASIC file system possesses attributes. These attributes 
 Change a file's attribute to a text file:
 
     decb attr decb.dsk,TEST.DAT -3
+
+---
+
+<h3 id="binbust">BINBUST - Remove ambles from DECB binaries</h3>
+
+#### Syntax and Scope
+
+    binbust <input file> <output file>
+
+This command is for a file from anywhere.
+
+#### Options
+
+No options.
+
+#### Description
+
+DECB binary files are composed of one or more data records, each preceded by a 5-byte header (type, length, load address), followed by a final 5-byte execution record. Binbust removes these record headers and trailers, concatenating the data blocks into a single unadorned binary file.
+
+#### Examples
+
+Process a file:
+
+    decb binbust decb.dsk,EPROM.BIN dos.bin
 
 ---
 
@@ -1154,9 +1233,9 @@ This command is intended for BASIC cassette and disk image files only.
 <table>
 <tr><td>-r[real]</td><td>Set WAV file FSK aspect ratio for autodetection. Default: 1.85</td></tr>
 <tr><td>-t[%]</td><td>Set WAV file FSK aspect ratio threshold. Default: 0.3 (30%)</td></tr>
-<tr><td>-n[%]</td><td>Treat near zero as zero (for WAV files). Default: 0.01 (1%)</td></tr>
-<tr><td>-s [n]</td><td>Start at sample/bit n in WAV/CAS/C10 file.</td></tr>
-<tr><td>-z</td><td>suggest MC10 mode.</td></tr>
+<tr><td>-n[%]</td><td>Set near-zero threshold for WAV samples. Default: 0.01 (1%)</td></tr>
+<tr><td>-s [n]</td><td>Start at sample/bit [n] in the input file.</td></tr>
+<tr><td>-z</td><td>Suggest MC-10 mode. Use MC-10 WAV files and MicroColor BASIC tokens.</td></tr>
 </table>
 % is a decimal number between 0 and 1.
 
@@ -1286,7 +1365,37 @@ Note that the address of the offset on the left column increases by 16 ($10) byt
 Additional command line options are provided to omit certain parts of the dump output, including the header and ASCII data. Also, the -a and -b options are provided to allow dumping of a file's contents into a format digestible by certain assemblers.
 
 ---
+<h3 id="dumpblock_cecb">DUMPBLOCK - Scan and print a hex dump of CoCo Cassette blocks</h3>
 
+#### Syntax and Scope
+
+    dumpblock {[<opts>]} <imagefile> {[<opts>]}
+
+This command is intended for Cassette BASIC images (`.wav`, `.cas`, `.c10`) only.
+
+#### Description
+
+The `dumpblock` command scans a Color Computer cassette image file sequentially, printing the header details (block type, length, and exact image position markers) followed by a 16-byte aligned hexadecimal and ASCII dump of each raw block's contents. It will continue decoding through non-fatal CRC warnings until it encounters a file read error or hits the End-of-File marker (block type `0xFF`).
+
+#### Options
+
+* `-h`, `?` : Show the help message and exit.
+
+#### Examples
+
+Scanning a `.cas` image and dumping a header block:
+
+Scanning a `.wav` image file:
+
+    cecb dumpblock test.wav
+    Scanning blocks in: test.wav
+    Format: WAV
+    ------------------------------------------------------------
+    Block: Type=0x00, Len=15, End Sample=243200
+      0000: 48 45 4C 4C 4F 20 20 20 00 00 00 42 41 53 49  |HELLO   ...BASI|
+      0010: 43                                            |C|
+
+---
 <h3 id="list_cecb">LIST - Display the contents of a file</h3>
 
 #### Syntax and Scope
@@ -1312,7 +1421,7 @@ The list command displays the contents of text files. It can list ASCII text fil
 
 ---
 
-<h3 id="copy_cecb">COPY - Copy one or more files to a target image</h3>
+<h3 id="copy_cecb">COPY - Copy one or more files the end of a target image</h3>
 
 #### Syntax and Scope
 
@@ -1321,18 +1430,25 @@ The list command displays the contents of text files. It can list ASCII text fil
 This command will work on Disk BASIC, RBF disk image files and Cassette image as well as host files.
 
 #### Options
+
 <table>
-<tr><td>-[0-3]</td><td>file type (when copying to a cassette or disk BASIC image)</td></tr>
+<tr><td>-[0-3]</td><td>file type (when copying to a Cassette BASIC image)</td></tr>
 <tr><td></td><td>0 = BASIC program</td></tr>
 <tr><td></td><td>1 = BASIC data file</td></tr>
 <tr><td></td><td>2 = machine-language program</td></tr>
 <tr><td></td><td>3 = text editor source file</td></tr>
 <tr><td>-[a|b]</td><td>data type (a = ASCII, b = binary)</td></tr>
-<tr><td>-l</td><td>perform end of line translation</td></tr>
-<tr><td>-r</td><td>rewrite if file exists</td></tr>
-<tr><td>-t</td><td>perform BASIC token translation</td></tr>
-<tr><td>-c</td><td>perform segment concatenation on machine language loadables</td></tr>
+<tr><td>-[g|n]</td><td>gap mode (g = gaps, n = no gaps)</td></tr>
+<tr><td>e[n]</td><td>execution address</td></tr>
+<tr><td>-l</td><td>translate line endings</td></tr>
+<tr><td>-t</td><td>entokenize BASIC ASCII text</td></tr>
+<tr><td>-k</td><td>detokenize BASIC program</td></tr>
+<tr><td>-s</td><td>encode as Motorola S-record</td></tr>
+<tr><td>-f</td><td>decode Motorola S-record</td></tr>
+<tr><td>-c</td><td>concatenate machine-language segments</td></tr>
+<tr><td>-p</td><td>honor global start position (may overwrite data)</td></tr>
 </table>
+
 #### Description
 
 The copy command will create an exact copy of a file on either a Disk BASIC disk image or on the host file system. The -l option performs end of line translation when copying between the host file system and the Disk BASIC disk image. You should only use the -l option on text files, not binary files. If a file already exists on the destination disk image or file system, an error will be returned. If you want to force the copy, use the -r option.
@@ -1345,7 +1461,7 @@ Copying a file from a Disk BASIC disk image to the host:
     Copying a BASIC file from the host to a Disk BASIC disk image with tokenization:
     cecb copy myprog.bas -t cecb.wav,MYPROG
     Copying a text file from the host to a cassette BASIC image:
-    cecb copy -l -3 -a file.txt cecb.wav,FILE
+    cecb copy -l3a file.txt cecb.wav,FILE
 
 ---
 
